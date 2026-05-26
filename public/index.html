@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>회식 일정 투표</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --primary: #4F46E5;
+      --primary-light: #EEF2FF;
+      --primary-hover: #4338CA;
+      --success: #10B981;
+      --danger: #EF4444;
+      --text: #1E293B;
+      --muted: #64748B;
+      --border: #E2E8F0;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
+      color: white;
+      padding: 28px 20px 24px;
+      text-align: center;
+    }
+    .header h1 { font-size: 1.6rem; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.5px; }
+    .header .sub { font-size: 0.88rem; opacity: 0.85; margin-bottom: 14px; }
+    .deadline-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 999px; padding: 6px 16px; font-size: 0.83rem; font-weight: 600;
+      backdrop-filter: blur(8px);
+    }
+    .deadline-pill.closed { background: rgba(239,68,68,0.35); border-color: rgba(239,68,68,0.5); }
+
+    /* ── Container ── */
+    .container { max-width: 660px; margin: 0 auto; padding: 20px 14px 40px; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card); border-radius: 16px; padding: 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07), 0 1px 2px rgba(0,0,0,0.05);
+    }
+    .card-title {
+      font-size: 0.95rem; font-weight: 700; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .card-title .badge {
+      margin-left: auto; font-size: 0.78rem; color: var(--muted); font-weight: 400;
+    }
+
+    /* ── Stats ── */
+    .voter-summary { text-align: center; margin-bottom: 18px; }
+    .voter-summary .big { font-size: 2.8rem; font-weight: 900; color: var(--primary); line-height: 1; }
+    .voter-summary .lbl { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+
+    .bar-item { margin-bottom: 11px; }
+    .bar-item:last-child { margin-bottom: 0; }
+    .bar-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
+    .bar-head .name { font-size: 0.88rem; font-weight: 600; }
+    .bar-head .cnt  { font-size: 0.82rem; color: var(--muted); }
+    .bar-track { height: 9px; background: #EEF2FF; border-radius: 999px; overflow: hidden; }
+    .bar-fill  {
+      height: 100%; background: linear-gradient(90deg, #4F46E5, #7C3AED);
+      border-radius: 999px; transition: width 0.55s cubic-bezier(0.4,0,0.2,1);
+    }
+
+    /* ── Priority ── */
+    .priority-row {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 13px 15px; border-radius: 12px; margin-bottom: 9px;
+    }
+    .priority-row:last-child { margin-bottom: 0; }
+    .priority-row.r1 { background: linear-gradient(135deg,#FEF3C7,#FDE68A); border: 1px solid #F59E0B; }
+    .priority-row.r2 { background: linear-gradient(135deg,#F8FAFC,#EFF2F7); border: 1px solid #CBD5E1; }
+    .rank-icon { font-size: 1.4rem; min-width: 30px; line-height: 1.2; }
+    .priority-dates { font-size: 0.92rem; font-weight: 700; }
+    .priority-cnt   { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+    .tie-badge {
+      display: inline-block; font-size: 0.68rem; font-weight: 700;
+      background: #EF4444; color: white; padding: 1px 7px; border-radius: 999px;
+      margin-left: 5px; vertical-align: middle;
+    }
+    .no-data { text-align: center; color: var(--muted); font-size: 0.88rem; padding: 10px 0; }
+
+    /* ── Closed Banner ── */
+    .closed-banner {
+      background: linear-gradient(135deg,#FEE2E2,#FECACA); border: 1px solid #FCA5A5;
+      border-radius: 12px; padding: 14px 18px; text-align: center;
+      color: #991B1B; font-weight: 600; font-size: 0.9rem; margin-bottom: 14px;
+      display: none;
+    }
+
+    /* ── Vote Form ── */
+    .name-row { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .name-input {
+      flex: 1; padding: 11px 14px; border: 2px solid var(--border);
+      border-radius: 12px; font-size: 0.93rem; font-family: inherit;
+      outline: none; color: var(--text); transition: border-color 0.18s;
+      min-width: 0;
+    }
+    .name-input:focus { border-color: var(--primary); }
+    .name-input:disabled { background: #F8FAFC; color: var(--muted); }
+    .pin-input {
+      flex: 0 0 130px;
+      /* type=text 이지만 dots로 마스킹 (Chrome/Edge/Safari 지원) */
+      -webkit-text-security: disc;
+    }
+    #pinInput::placeholder { -webkit-text-security: none; letter-spacing: normal; }
+    .pin-hint {
+      font-size: 0.77rem; color: var(--muted); margin-bottom: 13px; line-height: 1.5;
+    }
+    @media(max-width: 500px) {
+      .name-row { flex-direction: column; }
+      .pin-input { flex: 1; }
+      .name-row .btn { width: 100%; }
+    }
+
+    .btn {
+      padding: 11px 18px; border: none; border-radius: 12px;
+      font-size: 0.88rem; font-weight: 700; cursor: pointer;
+      font-family: inherit; transition: all 0.18s; white-space: nowrap;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary); color: white;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      box-shadow: 0 4px 12px rgba(79,70,229,0.35);
+      transform: translateY(-1px);
+    }
+    .btn-outline {
+      background: white; color: var(--text); border: 1.5px solid var(--border);
+    }
+    .btn-outline:hover:not(:disabled) { background: var(--bg); }
+    .btn-cancel {
+      background: #FEE2E2; color: var(--danger);
+    }
+    .btn-cancel:hover:not(:disabled) { background: #FECACA; }
+
+    /* vote state hint */
+    .vote-hint-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.8rem; font-weight: 600; padding: 4px 12px;
+      border-radius: 999px; margin-bottom: 13px;
+    }
+    .vote-hint-pill.voted   { background: #D1FAE5; color: #065F46; }
+    .vote-hint-pill.no-vote { background: #FEF3C7; color: #92400E; }
+
+    /* ── Date Grid ── */
+    .date-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px; margin-bottom: 12px;
+    }
+    @media(max-width: 500px) {
+      .date-grid { grid-template-columns: repeat(2, 1fr); }
+      .date-card:nth-child(5) { grid-column: 1 / -1; max-width: 50%; margin: 0 auto; width: 100%; }
+    }
+    .date-card {
+      border: 2px solid var(--border); border-radius: 13px;
+      padding: 12px 6px; text-align: center; cursor: pointer;
+      transition: all 0.18s; user-select: none; background: white;
+    }
+    .date-card:hover:not(.locked) {
+      border-color: var(--primary); background: var(--primary-light);
+      transform: translateY(-2px);
+    }
+    .date-card.selected {
+      border-color: var(--primary); background: var(--primary); color: white;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(79,70,229,0.3);
+    }
+    .date-card.locked { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+    .dc-day  { font-size: 0.72rem; font-weight: 600; opacity: 0.75; margin-bottom: 3px; }
+    .dc-date { font-size: 1.35rem; font-weight: 900; margin-bottom: 1px; }
+    .dc-mon  { font-size: 0.7rem; opacity: 0.7; }
+
+    .sel-count { font-size: 0.8rem; color: var(--muted); text-align: center; margin-bottom: 13px; }
+    .sel-count strong { color: var(--primary); }
+
+    .form-actions { display: flex; gap: 8px; }
+    .form-actions .btn-primary { flex: 1; padding: 13px; font-size: 0.95rem; }
+
+    /* ── Voter List ── */
+    .voter-row {
+      display: flex; align-items: flex-start; gap: 11px;
+      padding: 11px 0; border-bottom: 1px solid var(--border);
+    }
+    .voter-row:last-child { border-bottom: none; }
+    .avatar {
+      width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+      background: linear-gradient(135deg, #4F46E5, #7C3AED);
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: 800; font-size: 0.9rem;
+    }
+    .vname { font-size: 0.9rem; font-weight: 700; margin-bottom: 5px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      font-size: 0.74rem; font-weight: 600; padding: 3px 10px;
+      background: var(--primary-light); color: var(--primary); border-radius: 999px;
+    }
+
+    /* ── Toast ── */
+    .toast {
+      position: fixed; bottom: 22px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: #1E293B; color: white; padding: 11px 20px;
+      border-radius: 12px; font-size: 0.88rem; font-weight: 600;
+      z-index: 999; transition: transform 0.28s cubic-bezier(0.4,0,0.2,1);
+      pointer-events: none;
+      max-width: 90vw; white-space: normal; text-align: center;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.ok  { background: var(--success); }
+    .toast.err { background: var(--danger); }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🍽️ 회식 일정 투표</h1>
+  <div class="sub">2026년 6월 · 참석 가능한 날짜를 모두 선택해주세요</div>
+  <div class="deadline-pill" id="deadlinePill">
+    <span>⏰</span><span id="deadlineText">마감: 5월 28일(목) 오후 6시</span>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- 투표 현황 -->
+  <div class="card" id="statsCard">
+    <div class="card-title">
+      📊 투표 현황
+      <span class="badge" id="updatedAt"></span>
+    </div>
+    <div class="voter-summary">
+      <div class="big" id="totalCnt">0</div>
+      <div class="lbl">명이 투표에 참여했습니다</div>
+    </div>
+    <div id="voteBars"></div>
+  </div>
+
+  <!-- 우선순위 -->
+  <div class="card">
+    <div class="card-title">🏆 우선순위</div>
+    <div id="priorityArea"><div class="no-data">아직 투표 데이터가 없습니다</div></div>
+  </div>
+
+  <!-- 마감 배너 -->
+  <div class="closed-banner" id="closedBanner">
+    🔒 투표가 마감되었습니다. (마감: 2026년 5월 28일 오후 6시)
+  </div>
+
+  <!-- 투표 폼 -->
+  <div class="card" id="formCard">
+    <div class="card-title">✍️ 투표하기</div>
+
+    <div id="voteStatePill" style="display:none"></div>
+
+    <div class="name-row">
+      <input class="name-input" id="nameInput" type="text"
+             placeholder="이름" maxlength="20" autocomplete="off"
+             onkeydown="if(event.key==='Enter') document.getElementById('pinInput').focus()">
+      <input class="name-input pin-input" id="pinInput" type="text"
+             placeholder="비밀번호 4자리" maxlength="4" inputmode="numeric"
+             autocomplete="off"
+             onkeydown="if(event.key==='Enter') confirmName()">
+      <button class="btn btn-outline" id="nameBtn" onclick="confirmName()">확인</button>
+    </div>
+    <p class="pin-hint">🔒 비밀번호(숫자 4자리)는 투표 수정 시 본인 확인에 사용됩니다.</p>
+
+    <div id="voteSection" style="display:none">
+      <div class="date-grid" id="dateGrid"></div>
+      <div class="sel-count" id="selCount"><strong>0개</strong> 날짜 선택됨 · 최대 5일 복수 선택 가능</div>
+      <div class="form-actions">
+        <button class="btn btn-primary" id="submitBtn" onclick="submitVote()">투표 완료</button>
+        <button class="btn btn-cancel" id="cancelBtn" style="display:none" onclick="cancelVote()">투표 취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 참여자 목록 -->
+  <div class="card">
+    <div class="card-title">
+      👥 참여자 목록
+      <span class="badge" id="listCount"></span>
+    </div>
+    <div id="voterList"><div class="no-data">아직 투표한 참여자가 없습니다</div></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const DATES = [
+    { id: '2026-06-15', mon: '6월', day: '15', week: '월' },
+    { id: '2026-06-16', mon: '6월', day: '16', week: '화' },
+    { id: '2026-06-17', mon: '6월', day: '17', week: '수' },
+    { id: '2026-06-18', mon: '6월', day: '18', week: '목' },
+    { id: '2026-06-19', mon: '6월', day: '19', week: '금' },
+  ];
+  const DEADLINE = new Date('2026-05-28T18:00:00+09:00');
+
+  // ── state ──
+  let votes    = {};
+  let isClosed = false;
+  let myName   = '';
+  let myPin    = '';
+  let selected = new Set();
+  let named    = false;
+  let myVoted  = false;
+
+  // ── init ──
+  buildDateGrid();
+  fetchVotes();
+  setInterval(fetchVotes, 10000);
+  setInterval(tickDeadline, 30000);
+
+  function buildDateGrid() {
+    document.getElementById('dateGrid').innerHTML = DATES.map(d => `
+      <div class="date-card" id="dc-${d.id}" onclick="toggle('${d.id}')">
+        <div class="dc-day">${d.week}요일</div>
+        <div class="dc-date">${d.day}</div>
+        <div class="dc-mon">${d.mon}</div>
+      </div>`).join('');
+  }
+
+  function toggle(id) {
+    if (isClosed) return;
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    refreshCards();
+    refreshSelCount();
+  }
+
+  function refreshCards() {
+    DATES.forEach(d => {
+      const el = document.getElementById('dc-' + d.id);
+      if (!el) return;
+      el.className = 'date-card' +
+        (selected.has(d.id) ? ' selected' : '') +
+        (isClosed ? ' locked' : '');
+    });
+  }
+
+  function refreshSelCount() {
+    const n = selected.size;
+    document.getElementById('selCount').innerHTML =
+      `<strong>${n}개</strong> 날짜 선택됨 · 최대 5일 복수 선택 가능`;
+  }
+
+  // ── name + pin 확인 ──
+  async function confirmName() {
+    const n = document.getElementById('nameInput').value.trim();
+    const p = document.getElementById('pinInput').value;
+    if (!n) { showToast('이름을 입력해주세요', 'err'); return; }
+    if (!/^\d{4}$/.test(p)) { showToast('비밀번호는 숫자 4자리를 입력해주세요', 'err'); return; }
+
+    const btn = document.getElementById('nameBtn');
+    btn.disabled = true;
+    btn.textContent = '확인 중...';
+
+    try {
+      const res = await fetch('/api/votes/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: n, pin: p }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showToast(data.error || '오류가 발생했습니다', 'err');
+        return;
+      }
+
+      if (data.status === 'pin_mismatch') {
+        showToast('이미 같은 이름이 있습니다. 본인 투표를 수정하려면 기존 비밀번호를 입력하세요.', 'err');
+        return;
+      }
+
+      myName = n;
+      myPin  = p;
+      named  = true;
+
+      if (data.status === 'found') {
+        selected = new Set(data.dates);
+        myVoted  = true;
+      } else {
+        selected = new Set();
+        myVoted  = false;
+      }
+
+      document.getElementById('nameInput').disabled = true;
+      document.getElementById('pinInput').disabled  = true;
+      document.getElementById('nameBtn').textContent = '변경';
+      document.getElementById('nameBtn').onclick = resetName;
+
+      document.getElementById('voteSection').style.display = 'block';
+      document.getElementById('cancelBtn').style.display = myVoted ? '' : 'none';
+      document.getElementById('submitBtn').textContent = myVoted ? '투표 수정' : '투표 완료';
+
+      refreshCards();
+      refreshSelCount();
+      refreshStatePill();
+      if (isClosed) lockForm();
+    } catch {
+      showToast('서버에 연결할 수 없습니다', 'err');
+    } finally {
+      if (!named) {
+        btn.disabled = false;
+        btn.textContent = '확인';
+      } else {
+        btn.disabled = false;
+      }
+    }
+  }
+
+  function resetName() {
+    myName = ''; myPin = ''; named = false; myVoted = false; selected = new Set();
+    const ni = document.getElementById('nameInput');
+    const pi = document.getElementById('pinInput');
+    ni.disabled = false; ni.value = '';
+    pi.disabled = false; pi.value = '';
+    document.getElementById('nameBtn').textContent = '확인';
+    document.getElementById('nameBtn').onclick = confirmName;
+    document.getElementById('voteSection').style.display = 'none';
+    document.getElementById('voteStatePill').style.display = 'none';
+  }
+
+  function refreshStatePill() {
+    const el = document.getElementById('voteStatePill');
+    if (!named) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    if (myVoted) {
+      el.className = 'vote-hint-pill voted';
+      el.textContent = '✅ 이미 투표에 참여하셨습니다. 수정 후 다시 제출할 수 있습니다.';
+    } else {
+      el.className = 'vote-hint-pill no-vote';
+      el.textContent = '📝 아직 투표하지 않으셨습니다. 날짜를 선택해주세요.';
+    }
+  }
+
+  // ── submit ──
+  async function submitVote() {
+    if (!myName) { showToast('이름을 먼저 입력해주세요', 'err'); return; }
+    if (selected.size === 0) { showToast('날짜를 1개 이상 선택해주세요', 'err'); return; }
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true; btn.textContent = '저장 중...';
+
+    try {
+      const res = await fetch('/api/votes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: myName, pin: myPin, dates: [...selected] }),
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.error || '오류가 발생했습니다', 'err'); return; }
+
+      votes = data.votes;
+      myVoted = true;
+      document.getElementById('cancelBtn').style.display = '';
+      refreshStatePill();
+      refreshAll();
+      showToast('투표가 저장되었습니다! 🎉', 'ok');
+    } catch { showToast('서버에 연결할 수 없습니다', 'err'); }
+    finally {
+      btn.disabled = false;
+      btn.textContent = '투표 수정';
+    }
+  }
+
+  // ── cancel ──
+  async function cancelVote() {
+    if (!confirm(`${myName}님의 투표를 취소하시겠습니까?`)) return;
+    try {
+      const res = await fetch('/api/votes/' + encodeURIComponent(myName), {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: myPin }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        votes = data.votes;
+        selected = new Set(); myVoted = false;
+        refreshCards(); refreshSelCount(); refreshStatePill();
+        document.getElementById('cancelBtn').style.display = 'none';
+        document.getElementById('submitBtn').textContent = '투표 완료';
+        refreshAll();
+        showToast('투표가 취소되었습니다', 'ok');
+      } else {
+        showToast(data.error || '오류가 발생했습니다', 'err');
+      }
+    } catch { showToast('서버에 연결할 수 없습니다', 'err'); }
+  }
+
+  function lockForm() {
+    document.getElementById('formCard').style.opacity = '0.6';
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('cancelBtn').disabled = true;
+    document.getElementById('nameInput').disabled = true;
+    document.getElementById('pinInput').disabled  = true;
+    document.getElementById('nameBtn').disabled   = true;
+    DATES.forEach(d => {
+      const el = document.getElementById('dc-' + d.id);
+      if (el) el.classList.add('locked');
+    });
+  }
+
+  // ── fetch ──
+  async function fetchVotes() {
+    try {
+      const res  = await fetch('/api/votes');
+      const data = await res.json();
+      votes    = data.votes;
+      isClosed = data.isClosed;
+
+      refreshAll();
+      tickDeadline();
+    } catch { /* silent */ }
+  }
+
+  // ── render stats ──
+  function refreshAll() {
+    const voters = Object.keys(votes);
+    const total  = voters.length;
+    document.getElementById('totalCnt').textContent = total;
+    document.getElementById('listCount').textContent = '총 ' + total + '명';
+    document.getElementById('updatedAt').textContent =
+      '업데이트: ' + new Date().toLocaleTimeString('ko-KR');
+
+    // per-date counts
+    const cnt = {};
+    DATES.forEach(d => cnt[d.id] = 0);
+    voters.forEach(name => (votes[name] || []).forEach(d => { if (cnt[d] !== undefined) cnt[d]++; }));
+
+    const maxCnt = Math.max(...Object.values(cnt), 1);
+
+    // bars
+    document.getElementById('voteBars').innerHTML = DATES.map(d => {
+      const c = cnt[d.id];
+      const pct = total > 0 ? Math.round(c / total * 100) : 0;
+      const w   = Math.round(c / maxCnt * 100);
+      return `<div class="bar-item">
+        <div class="bar-head">
+          <span class="name">6월 ${d.day}일 (${d.week})</span>
+          <span class="cnt">${c}명 · ${pct}%</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${w}%"></div></div>
+      </div>`;
+    }).join('');
+
+    // priority
+    renderPriority(cnt, total);
+
+    // voter list
+    renderVoterList(voters);
+  }
+
+  function renderPriority(cnt, total) {
+    const el = document.getElementById('priorityArea');
+    if (total === 0) { el.innerHTML = '<div class="no-data">아직 투표 데이터가 없습니다</div>'; return; }
+
+    const sorted = DATES.map(d => ({ ...d, c: cnt[d.id] })).sort((a,b) => b.c - a.c);
+    const rank1v = sorted[0].c;
+    const rank1  = sorted.filter(d => d.c === rank1v);
+    const rest   = sorted.filter(d => d.c < rank1v && d.c > 0);
+    const rank2v = rest.length ? rest[0].c : null;
+    const rank2  = rank2v !== null ? sorted.filter(d => d.c === rank2v) : [];
+
+    const fmtDates = arr =>
+      arr.map(d => `6월 ${d.day}일(${d.week})`).join(', ') +
+      (arr.length > 1 ? '<span class="tie-badge">공동</span>' : '');
+
+    let html = `
+      <div class="priority-row r1">
+        <span class="rank-icon">🥇</span>
+        <div>
+          <div class="priority-dates">${fmtDates(rank1)}</div>
+          <div class="priority-cnt">${rank1v}명 선택</div>
+        </div>
+      </div>`;
+
+    if (rank2.length) {
+      html += `
+        <div class="priority-row r2">
+          <span class="rank-icon">🥈</span>
+          <div>
+            <div class="priority-dates">${fmtDates(rank2)}</div>
+            <div class="priority-cnt">${rank2v}명 선택</div>
+          </div>
+        </div>`;
+    }
+    el.innerHTML = html;
+  }
+
+  function renderVoterList(voters) {
+    const el = document.getElementById('voterList');
+    if (!voters.length) { el.innerHTML = '<div class="no-data">아직 투표한 참여자가 없습니다</div>'; return; }
+
+    const dateInfo = {};
+    DATES.forEach(d => dateInfo[d.id] = d);
+
+    el.innerHTML = voters.map(name => {
+      const dates = votes[name] || [];
+      const chips = dates.length
+        ? dates.map(id => {
+            const d = dateInfo[id];
+            return d ? `<span class="chip">6월 ${d.day}일(${d.week})</span>` : '';
+          }).join('')
+        : '<span style="font-size:0.78rem;color:#94A3B8">선택 없음</span>';
+      const initial = esc(name.charAt(0));
+      return `<div class="voter-row">
+        <div class="avatar">${initial}</div>
+        <div>
+          <div class="vname">${esc(name)}</div>
+          <div class="chip-row">${chips}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // ── deadline ticker ──
+  function tickDeadline() {
+    const now  = new Date();
+    const pill = document.getElementById('deadlinePill');
+    if (now >= DEADLINE) {
+      isClosed = true;
+      pill.className = 'deadline-pill closed';
+      document.getElementById('deadlineText').textContent = '투표 마감됨';
+      document.getElementById('closedBanner').style.display = 'block';
+      if (named) lockForm();
+      return;
+    }
+    const diff = DEADLINE - now;
+    const dd   = Math.floor(diff / 864e5);
+    const hh   = Math.floor((diff % 864e5) / 36e5);
+    const mm   = Math.floor((diff % 36e5) / 6e4);
+    const txt  = dd > 0 ? `마감까지 ${dd}일 ${hh}시간` :
+                 hh > 0 ? `마감까지 ${hh}시간 ${mm}분` :
+                           `마감까지 ${mm}분`;
+    document.getElementById('deadlineText').textContent = `${txt} · 5/28(목) 18:00`;
+  }
+
+  // ── toast ──
+  let toastTimer;
+  function showToast(msg, type='') {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast ' + type;
+    clearTimeout(toastTimer);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => { t.classList.add('show'); });
+    });
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>
